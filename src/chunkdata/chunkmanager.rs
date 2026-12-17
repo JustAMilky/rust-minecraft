@@ -14,12 +14,6 @@ use crate::modeldata::oven::BakedModels;
 use crate::utils::{direction::Direction, posinrange::pos_in_range};
 use crate::worldgen::worldgenerator::*;
 
-<<<<<<< HEAD
-=======
-const MAX_GEN_IN_FLIGHT: usize = 16;
-const MAX_MESH_IN_FLIGHT: usize = 16;
-
->>>>>>> 097934e5d63f3180866e94d983a83ade4e9dbc79
 pub struct ChunkManagerRequest {
     pub lat_render_dist: u32,
     pub vert_render_dist: u32,
@@ -70,7 +64,6 @@ pub fn setup_chunk_manager_thread(
         let mut submitted: HashSet<IVec3> = HashSet::new();
         let mut mesh_submitted: HashSet<IVec3> = HashSet::new();
 
-<<<<<<< HEAD
         let cores = std::thread::available_parallelism()
             .map(|n| n.get())
             .unwrap_or(8);
@@ -94,9 +87,6 @@ pub fn setup_chunk_manager_thread(
             world_generator_settings,
             baked_models,
         );
-=======
-        let chunk_job_manager = ChunkJobManager::new(8, 8, world_generator_settings, &atlas);
->>>>>>> 097934e5d63f3180866e94d983a83ade4e9dbc79
 
         loop {
             match request_receiver.try_iter().last() {
