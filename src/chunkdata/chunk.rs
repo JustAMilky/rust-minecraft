@@ -1,12 +1,11 @@
 use egui::mutex::Mutex;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::modeldata::oven::BakedModels;
+use crate::render::vertex::Vertex;
 use crate::worldgen::structure::structure::StructureStart;
-use crate::{
-    blockdata::blockstate::BlockState, render::mesh::Mesh, texture::TextureAtlas,
-    utils::direction::Direction,
-};
+use crate::{blockdata::blockstate::BlockState, render::mesh::Mesh, utils::direction::Direction};
 use glam::IVec3;
 
 pub const CHUNK_SIZE: i32 = 16;
@@ -32,7 +31,7 @@ pub fn get_chunk_neighbours(
 ) -> HashMap<Direction, Chunk> {
     let mut neighbours = HashMap::new();
 
-    for d in Direction::all() {
+    for d in Direction::ALL {
         let neighbour_pos = d.rel_vec() + chunk_pos;
 
         if let Some(c) = chunks.lock().get(&neighbour_pos) {
@@ -151,7 +150,7 @@ pub fn gen_chunk_mesh(
     chunk_pos: IVec3,
     chunk: &Chunk,
     neighbours: HashMap<Direction, Chunk>,
-    atlas: &TextureAtlas,
+    baked: &Arc<BakedModels>,
 ) -> Mesh {
     let mut mesh = Mesh::new();
 
@@ -170,70 +169,60 @@ pub fn gen_chunk_mesh(
 
         let local_pos = IVec3::new(x as i32, y as i32, z as i32);
 
-        let mut cull_faces: HashSet<Direction> = HashSet::new();
+        let mut cull_mask: u8 = 0;
 
-        for d in Direction::all() {
+        for d in Direction::ALL {
             let neighbour = local_pos + d.rel_vec();
 
-            if neighbour.x >= 0
+            let solid = if neighbour.x >= 0
                 && neighbour.x < CHUNK_SIZE
                 && neighbour.y >= 0
                 && neighbour.y < CHUNK_SIZE
                 && neighbour.z >= 0
                 && neighbour.z < CHUNK_SIZE
             {
-                if chunk.get_block_at(neighbour).get_block().is_solid() {
-                    cull_faces.insert(d);
-                }
+                chunk.get_block_at(neighbour).get_block().is_solid()
             } else {
-                let neighbour_block = if let Some(neighbour_chunk) = neighbours.get(&d) {
-                    match d {
-                        Direction::Up => {
-                            neighbour_chunk.get_block_at(IVec3::new(local_pos.x, 0, local_pos.z))
-                        }
-                        Direction::Down => neighbour_chunk.get_block_at(IVec3::new(
-                            local_pos.x,
-                            CHUNK_SIZE - 1,
-                            local_pos.z,
-                        )),
-                        Direction::North => neighbour_chunk.get_block_at(IVec3::new(
-                            local_pos.x,
-                            local_pos.y,
-                            CHUNK_SIZE - 1,
-                        )),
-                        Direction::South => {
-                            neighbour_chunk.get_block_at(IVec3::new(local_pos.x, local_pos.y, 0))
-                        }
-                        Direction::East => {
-                            neighbour_chunk.get_block_at(IVec3::new(0, local_pos.y, local_pos.z))
-                        }
-                        Direction::West => neighbour_chunk.get_block_at(IVec3::new(
-                            CHUNK_SIZE - 1,
-                            local_pos.y,
-                            local_pos.z,
-                        )),
+                match neighbours.get(&d) {
+                    Some(neighbour_chunk) => {
+                        let wrapped = IVec3::new(
+                            neighbour.x.rem_euclid(CHUNK_SIZE),
+                            neighbour.y.rem_euclid(CHUNK_SIZE),
+                            neighbour.z.rem_euclid(CHUNK_SIZE),
+                        );
+                        neighbour_chunk.get_block_at(wrapped).get_block().is_solid()
                     }
-                } else {
-                    &BlockState::Stone
-                };
-
-                if neighbour_block.get_block().is_solid() {
-                    cull_faces.insert(d);
+                    None => true,
                 }
+            };
+
+            if solid {
+                cull_mask |= d.bit();
             }
         }
 
-        if cull_faces.len() == 6 {
+        if cull_mask == 0b11_1111 {
             continue;
         }
 
-        let model = block.get_block().get_model(block);
-        model.add_own_mesh_to_mesh(
-            &mut mesh,
-            cull_faces,
-            (chunk_origin + local_pos).as_vec3(),
-            atlas,
-        );
+        let pos = (chunk_origin + local_pos).as_vec3();
+
+        for f in baked.faces(block.clone()) {
+            if cull_mask & f.cull.bit() != 0 {
+                continue;
+            }
+
+            let base = mesh.vertices.len() as u32;
+            mesh.vertices.extend(f.verts.iter().map(|v| Vertex {
+                position: [
+                    v.position[0] + pos.x,
+                    v.position[1] + pos.y,
+                    v.position[2] + pos.z,
+                ],
+                ..*v
+            }));
+            mesh.indicies.extend(f.indices.iter().map(|i| base + i));
+        }
     }
 
     mesh

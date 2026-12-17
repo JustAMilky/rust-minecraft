@@ -1,13 +1,11 @@
 use crossbeam_channel::{Receiver, Sender};
-use glam::IVec3;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::blockdata::blockstate::BlockState;
-use crate::chunkdata::chunk::{CHUNK_SIZE, gen_chunk_mesh};
+use crate::chunkdata::chunk::gen_chunk_mesh;
 use crate::chunkdata::job::ChunkJobResult;
 use crate::chunkdata::job::*;
-use crate::texture::TextureAtlas;
+use crate::modeldata::oven::BakedModels;
 use crate::worldgen::worldgenerator::{WorldGenerator, WorldGeneratorSettings};
 
 pub struct ChunkJobManager {
@@ -22,7 +20,7 @@ impl ChunkJobManager {
         num_terrain_threads: usize,
         num_mesh_threads: usize,
         world_generator_settings: WorldGeneratorSettings,
-        atlas: &TextureAtlas,
+        baked_models: Arc<BakedModels>,
     ) -> Self {
         let (terrain_job_sender, terrain_job_receiver) = crossbeam_channel::unbounded();
         let (mesh_job_sender, mesh_job_receiver) = crossbeam_channel::unbounded();
@@ -78,8 +76,9 @@ impl ChunkJobManager {
             let job_receiver: Receiver<ChunkJob> = mesh_job_receiver.clone();
             let result_sender = result_sender.clone();
 
-            let atlas = atlas.clone();
             let request_id = Arc::clone(&request_id);
+
+            let baked_models = Arc::clone(&baked_models);
 
             std::thread::spawn(move || {
                 while let Ok(mut job) = job_receiver.recv() {
@@ -91,7 +90,7 @@ impl ChunkJobManager {
                     }
 
                     job.chunk.mesh =
-                        gen_chunk_mesh(job.position, &job.chunk, job.neighbours, &atlas);
+                        gen_chunk_mesh(job.position, &job.chunk, job.neighbours, &baked_models);
 
                     job.chunk.meshed = true;
                     job.chunk.needs_remesh = false;

@@ -8,6 +8,7 @@ use winit::{
 use crate::application::input::InputManager;
 use crate::gamestate::GameState;
 use crate::gui::Gui;
+use crate::modeldata::oven::BakedModels;
 use crate::render::renderer::Renderer;
 use crate::texture::{Texture, TextureAtlas};
 
@@ -28,10 +29,11 @@ pub struct App {
     input_man: InputManager,
 
     texture_atlas: TextureAtlas,
+    baked_models: Arc<BakedModels>,
 }
 
 impl App {
-    pub fn new(texture_atlas: TextureAtlas) -> Self {
+    pub fn new(texture_atlas: TextureAtlas, baked_models: Arc<BakedModels>) -> Self {
         Self {
             window: None,
             state: None,
@@ -46,6 +48,7 @@ impl App {
             tick_interval: Duration::from_millis(50),
             input_man: InputManager::new(),
             texture_atlas,
+            baked_models,
         }
     }
 }
@@ -59,7 +62,7 @@ impl ApplicationHandler<()> for App {
 
         let window = Arc::new(event_loop.create_window(window_attributes).unwrap());
 
-        let state = pollster::block_on(GameState::new(&self.texture_atlas)).unwrap();
+        let state = pollster::block_on(GameState::new(Arc::clone(&self.baked_models))).unwrap();
 
         self.state = Some(state);
 

@@ -1,7 +1,7 @@
-use std::collections::HashMap;
+use std::sync::Arc;
 use winit::event_loop::EventLoop;
 
-use crate::texture::*;
+use crate::{modeldata::oven::BakedModels, texture::*};
 
 mod application;
 mod blockdata;
@@ -40,15 +40,11 @@ fn main() -> anyhow::Result<()> {
     let texture_atlas = TextureAtlas::new(texture_registry.textures.into_iter().collect())
         .expect("Failed to generate texture atlas");
 
-    let mut model_registry = modeldata::model::ModelRegistry {
-        models: HashMap::new(),
-    };
-
-    modeldata::modelregistry::populate_model_registry(&mut model_registry);
+    let baked_models = Arc::new(BakedModels::new(&texture_atlas));
 
     let event_loop = EventLoop::with_user_event().build()?;
 
-    let mut app = application::app::App::new(texture_atlas);
+    let mut app = application::app::App::new(texture_atlas, baked_models);
     event_loop.run_app(&mut app)?;
 
     Ok(())

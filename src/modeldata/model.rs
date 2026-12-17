@@ -10,7 +10,7 @@ use crate::{
 
 const WHITE: [f32; 3] = [1.0, 1.0, 1.0];
 
-fn map_face_uv(uv: [f32; 2], texture_region: &AtlasRegion, atlas: &TextureAtlas) -> [f32; 2] {
+pub fn map_face_uv(uv: [f32; 2], texture_region: &AtlasRegion, atlas: &TextureAtlas) -> [f32; 2] {
     [
         (texture_region.min[0] + uv[0] / 16.0 * (texture_region.max[0] - texture_region.min[0]))
             / atlas.width as f32,
@@ -51,7 +51,7 @@ pub struct ModelElement {
     pub from: [f32; 3],
     pub to: [f32; 3],
     pub faces: HashMap<Direction, ModelFace>,
-    pub textures: HashMap<String, TextureId>,
+    pub textures: HashMap<&'static str, TextureId>,
 }
 
 impl ModelElement {
@@ -88,7 +88,7 @@ impl ModelElement {
             ];
             let to = [self.to[0] / 16.0, self.to[1] / 16.0, self.to[2] / 16.0];
 
-            mesh.add_mesh(
+            mesh.add_translated(
                 &match direction {
                     Direction::Down => Mesh {
                         vertices: vec![
@@ -245,8 +245,8 @@ impl ModelElement {
                         ],
                         indicies: vec![0, 1, 2, 0, 2, 3],
                     },
-                }
-                .translated(offset),
+                },
+                offset,
             );
         }
     }
@@ -254,6 +254,6 @@ impl ModelElement {
 
 pub struct ModelFace {
     pub uv: [f32; 4],
-    pub texture: String,
+    pub texture: &'static str,
     pub cullface: Direction,
 }

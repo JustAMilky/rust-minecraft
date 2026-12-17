@@ -13,15 +13,17 @@ pub enum Direction {
 }
 
 impl Direction {
-    pub fn all() -> Vec<Self> {
-        vec![
-            Self::Up,
-            Self::Down,
-            Self::North,
-            Self::South,
-            Self::East,
-            Self::West,
-        ]
+    pub const ALL: [Direction; 6] = [
+        Direction::Up,
+        Direction::Down,
+        Direction::North,
+        Direction::South,
+        Direction::East,
+        Direction::West,
+    ];
+
+    pub const fn bit(self) -> u8 {
+        1 << self as u8
     }
 
     pub fn rel_vec(&self) -> IVec3 {

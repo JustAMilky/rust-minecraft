@@ -45,4 +45,19 @@ impl Mesh {
 
         self.vertices.extend_from_slice(&to_add.vertices);
     }
+
+    pub fn add_translated(&mut self, src: &Mesh, offset: Vec3) {
+        let base = self.vertices.len() as u32;
+
+        self.vertices.extend(src.vertices.iter().map(|v| Vertex {
+            position: [
+                v.position[0] + offset.x,
+                v.position[1] + offset.y,
+                v.position[2] + offset.z,
+            ],
+            ..*v
+        }));
+
+        self.indicies.extend(src.indicies.iter().map(|i| i + base));
+    }
 }

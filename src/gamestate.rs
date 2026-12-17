@@ -11,8 +11,8 @@ use crate::application::input::InputManager;
 use crate::camera::Camera;
 use crate::chunkdata::chunk::*;
 use crate::chunkdata::chunkmanager::*;
+use crate::modeldata::oven::BakedModels;
 use crate::render::renderer::Renderer;
-use crate::texture::TextureAtlas;
 use crate::worldgen::worldgenerator::WorldGeneratorSettings;
 
 pub struct GameState {
@@ -38,7 +38,7 @@ pub struct GameState {
 }
 
 impl GameState {
-    pub async fn new(atlas: &TextureAtlas) -> anyhow::Result<Self> {
+    pub async fn new(baked_models: Arc<BakedModels>) -> anyhow::Result<Self> {
         let (request_sender, request_receiver) = crossbeam_channel::unbounded();
         let (result_sender, result_receiver) = crossbeam_channel::unbounded();
 
@@ -74,7 +74,7 @@ impl GameState {
             result_sender,
             &new.world_generator_settings,
             Arc::clone(&new.chunks),
-            atlas,
+            baked_models,
         );
 
         Ok(new)

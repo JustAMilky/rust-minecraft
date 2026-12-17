@@ -10,12 +10,9 @@ use crate::chunkdata::chunk::*;
 use crate::chunkdata::job::JobType::{GenMesh, GenTerrain};
 use crate::chunkdata::job::*;
 use crate::chunkdata::jobmanager::ChunkJobManager;
-use crate::texture::TextureAtlas;
+use crate::modeldata::oven::BakedModels;
 use crate::utils::{direction::Direction, posinrange::pos_in_range};
 use crate::worldgen::worldgenerator::*;
-
-const MAX_GEN_IN_FLIGHT: usize = 4;
-const MAX_MESH_IN_FLIGHT: usize = 4;
 
 pub struct ChunkManagerRequest {
     pub lat_render_dist: u32,
@@ -34,9 +31,8 @@ pub fn setup_chunk_manager_thread(
     result_sender: Sender<ChunkManagerResult>,
     world_generator_settings: &WorldGeneratorSettings,
     chunks: Arc<Mutex<HashMap<IVec3, Chunk>>>,
-    atlas: &TextureAtlas,
+    baked_models: Arc<BakedModels>,
 ) {
-    let atlas = atlas.clone();
     let world_generator_settings = world_generator_settings.clone();
 
     let default_hook = panic::take_hook();
@@ -68,7 +64,29 @@ pub fn setup_chunk_manager_thread(
         let mut submitted: HashSet<IVec3> = HashSet::new();
         let mut mesh_submitted: HashSet<IVec3> = HashSet::new();
 
-        let chunk_job_manager = ChunkJobManager::new(4, 4, world_generator_settings, &atlas);
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(8);
+
+        let workers = cores.saturating_sub(2).max(2);
+
+        let num_mesh_threads = (workers / 2).max(1);
+        let num_terrain_threads = (workers - num_mesh_threads).max(1);
+
+        let max_gen_in_flight = (num_terrain_threads as f32 * 1.5) as usize;
+        let max_mesh_in_flight = (num_mesh_threads as f32 * 1.5) as usize;
+
+        println!(
+            "Initialising chunk job manager with {} terrain generation threads and {} meshing threads.",
+            num_terrain_threads, num_mesh_threads
+        );
+
+        let chunk_job_manager = ChunkJobManager::new(
+            num_terrain_threads,
+            num_mesh_threads,
+            world_generator_settings,
+            baked_models,
+        );
 
         loop {
             match request_receiver.try_iter().last() {
@@ -144,7 +162,7 @@ pub fn setup_chunk_manager_thread(
                             }
                         }
 
-                        for d in Direction::all() {
+                        for d in Direction::ALL {
                             let neighbour = d.rel_vec() + p;
 
                             visited.insert(p);
@@ -169,7 +187,7 @@ pub fn setup_chunk_manager_thread(
                                     chunks.lock().insert(data.position, data.chunk);
                                     to_remesh.push_back(data.position);
 
-                                    for d in Direction::all() {
+                                    for d in Direction::ALL {
                                         let n = data.position + d.rel_vec();
 
                                         if let Some(c) = chunks.lock().get_mut(&n)
@@ -201,7 +219,7 @@ pub fn setup_chunk_manager_thread(
                         to_unload = Vec::new();
                     }
 
-                    if submitted.len() < MAX_GEN_IN_FLIGHT
+                    if submitted.len() < max_gen_in_flight
                         && let Some(p) = to_submit.pop_front()
                         && !submitted.contains(&p)
                     {
@@ -215,9 +233,9 @@ pub fn setup_chunk_manager_thread(
                         });
                     }
 
-                    if mesh_submitted.len() < MAX_MESH_IN_FLIGHT {
+                    if mesh_submitted.len() < max_mesh_in_flight {
                         let ready_index = to_remesh.iter().position(|&p| {
-                            Direction::all().into_iter().all(|d| {
+                            Direction::ALL.into_iter().all(|d| {
                                 let n = p + d.rel_vec();
                                 let n_out_of_range = !pos_in_range(&n, &min, &max);
 
@@ -232,7 +250,7 @@ pub fn setup_chunk_manager_thread(
                             let p = to_remesh
                                 .remove(index)
                                 .expect("ready queue index must exist");
-                            let on_edge = Direction::all()
+                            let on_edge = Direction::ALL
                                 .into_iter()
                                 .any(|d| !pos_in_range(&(p + d.rel_vec()), &min, &max));
 

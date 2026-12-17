@@ -21,4 +21,17 @@ impl BlockState {
             BlockState::Log => &Log,
         }
     }
+
+    pub const ALL: [BlockState; 6] = [
+        BlockState::Air,
+        BlockState::Stone,
+        BlockState::Dirt,
+        BlockState::Grass,
+        BlockState::Leaves,
+        BlockState::Log,
+    ];
+
+    pub const fn index(self) -> usize {
+        self as usize
+    }
 }
